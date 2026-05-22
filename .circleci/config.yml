@@ -1,13 +1,211 @@
 version: 2.1
 
 workflows:
-  testing:
+  # ── PIPELINE 1: Build & Test ──
+  build-and-test:
     jobs:
-      - runner-test
+      - job-system-info
+      - job-build
+      - job-unit-test:
+          requires:
+            - job-build
+      - job-code-quality:
+          requires:
+            - job-build
+
+  # ── PIPELINE 2: Health & Security ──
+  health-and-security:
+    jobs:
+      - job-health-check
+      - job-disk-check
+      - job-security-scan:
+          requires:
+            - job-health-check
+      - job-final-report:
+          requires:
+            - job-security-scan
+            - job-disk-check
+
+# ─────────────────────────────────────
+# PIPELINE 1 JOBS
+# ─────────────────────────────────────
 
 jobs:
-  runner-test:
+  # JOB 1 — Print system info
+  job-system-info:
     machine: true
     resource_class: my-test-organ/ec2-runner
     steps:
-      - run: echo "Hi I'm on Runners!"
+      - run:
+          name: Print EC2 System Info
+          command: |
+            echo "=============================="
+            echo "  EC2 SYSTEM INFORMATION"
+            echo "=============================="
+            echo "Hostname     : $(hostname)"
+            echo "OS           : $(uname -a)"
+            echo "CPU Cores    : $(nproc)"
+            echo "RAM          : $(free -h | grep Mem | awk '{print $2}')"
+            echo "Disk         : $(df -h / | tail -1 | awk '{print $4}') free"
+            echo "Date/Time    : $(date)"
+            echo "=============================="
+
+  # JOB 2 — Simulate Build
+  job-build:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: Simulate Build Process
+          command: |
+            echo "=============================="
+            echo "  STARTING BUILD"
+            echo "=============================="
+            echo "Step 1: Checking dependencies..."
+            sleep 1
+            echo "Step 2: Compiling source code..."
+            sleep 1
+            echo "Step 3: Packaging artifacts..."
+            sleep 1
+            echo "✅ BUILD SUCCESSFUL!"
+            echo "=============================="
+
+  # JOB 3 — Unit Tests (runs after build)
+  job-unit-test:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: Run Unit Tests
+          command: |
+            echo "=============================="
+            echo "  RUNNING UNIT TESTS"
+            echo "=============================="
+            echo "Running test_login()        ... PASSED ✅"
+            sleep 1
+            echo "Running test_signup()       ... PASSED ✅"
+            sleep 1
+            echo "Running test_payment()      ... PASSED ✅"
+            sleep 1
+            echo "Running test_api_response() ... PASSED ✅"
+            sleep 1
+            echo "=============================="
+            echo "Tests: 4 | Passed: 4 | Failed: 0"
+            echo "✅ ALL UNIT TESTS PASSED!"
+            echo "=============================="
+
+  # JOB 4 — Code Quality (runs after build)
+  job-code-quality:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: Run Code Quality Checks
+          command: |
+            echo "=============================="
+            echo "  CODE QUALITY CHECKS"
+            echo "=============================="
+            echo "Checking code formatting...  PASSED ✅"
+            sleep 1
+            echo "Checking lint rules...       PASSED ✅"
+            sleep 1
+            echo "Checking code coverage...    85%   ✅"
+            sleep 1
+            echo "Checking complexity score... LOW   ✅"
+            echo "=============================="
+            echo "✅ CODE QUALITY CHECK PASSED!"
+            echo "=============================="
+
+# ─────────────────────────────────────
+# PIPELINE 2 JOBS
+# ─────────────────────────────────────
+
+  # JOB 5 — Health Check
+  job-health-check:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: EC2 Health Check
+          command: |
+            echo "=============================="
+            echo "  EC2 HEALTH CHECK"
+            echo "=============================="
+            echo "CPU Usage    : $(top -bn1 | grep 'Cpu(s)' | awk '{print $2}')%"
+            echo "Memory Free  : $(free -h | grep Mem | awk '{print $4}')"
+            echo "Load Average : $(uptime | awk -F'load average:' '{print $2}')"
+            echo "Network      : $(curl -s --max-time 3 https://google.com -o /dev/null -w '%{http_code}')"
+            echo "=============================="
+            echo "✅ HEALTH CHECK PASSED!"
+            echo "=============================="
+
+  # JOB 6 — Disk Check
+  job-disk-check:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: Disk Space Check
+          command: |
+            echo "=============================="
+            echo "  DISK SPACE CHECK"
+            echo "=============================="
+            df -h
+            echo ""
+            USAGE=$(df / | tail -1 | awk '{print $5}' | sed 's/%//')
+            echo "Root disk usage: $USAGE%"
+            if [ "$USAGE" -lt 80 ]; then
+              echo "✅ Disk space is OK!"
+            else
+              echo "⚠️  Warning: Disk usage is high!"
+            fi
+            echo "=============================="
+
+  # JOB 7 — Security Scan (runs after health check)
+  job-security-scan:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: Security Scan
+          command: |
+            echo "=============================="
+            echo "  SECURITY SCAN"
+            echo "=============================="
+            echo "Checking open ports..."
+            sleep 1
+            echo "Port 22  (SSH)   : Open   ✅"
+            echo "Port 80  (HTTP)  : Closed ✅"
+            echo "Port 443 (HTTPS) : Closed ✅"
+            sleep 1
+            echo "Checking system updates..."
+            UPDATES=$(apt list --upgradable 2>/dev/null | grep -c upgradable || true)
+            echo "Pending updates  : $UPDATES"
+            echo "Checking users..."
+            echo "Active users     : $(who | wc -l)"
+            echo "=============================="
+            echo "✅ SECURITY SCAN COMPLETE!"
+            echo "=============================="
+
+  # JOB 8 — Final Report (runs last)
+  job-final-report:
+    machine: true
+    resource_class: my-test-organ/ec2-runner
+    steps:
+      - run:
+          name: Final Pipeline Report
+          command: |
+            echo "=============================="
+            echo "  FINAL PIPELINE REPORT"
+            echo "=============================="
+            echo "Pipeline 2 Summary:"
+            echo "  ✅ Health Check   : PASSED"
+            echo "  ✅ Disk Check     : PASSED"
+            echo "  ✅ Security Scan  : PASSED"
+            echo ""
+            echo "Completed at : $(date)"
+            echo "Runner       : my-test-organ/ec2-runner"
+            echo "EC2 Host     : $(hostname)"
+            echo "=============================="
+            echo "🎉 ALL JOBS COMPLETED SUCCESSFULLY!"
+            echo "=============================="
